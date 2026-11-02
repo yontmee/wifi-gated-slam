@@ -1,0 +1,5 @@
+LoopDetector:
+  min_continuity: 2
+  num_matches_thr: 15
+  num_final_matches_threshold: 30
+  num_optimized_inliers_thr: 15

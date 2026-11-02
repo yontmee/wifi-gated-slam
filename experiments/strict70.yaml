@@ -1,0 +1,4 @@
+LoopDetector:
+  # Visual-only baseline, tuned on the test data on purpose (oracle): Sim(3) inliers of the accepted 5F false loops
+  # were 39-63 and of accepted true first loops >= 80 (6F) / >= 126 (5F) in the earlier repeats. Default is 20.
+  num_optimized_inliers_thr: 70

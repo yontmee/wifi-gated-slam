@@ -1,0 +1,513 @@
+diff --git a/src/stella_vslam/data/bow_database.cc b/src/stella_vslam/data/bow_database.cc
+--- a/src/stella_vslam/data/bow_database.cc
++++ b/src/stella_vslam/data/bow_database.cc
+@@ -4,6 +4,7 @@
+ #include "stella_vslam/data/bow_vocabulary.h"
+ 
+ #include <spdlog/spdlog.h>
++#include "stella_vslam/baseline_trace.h"
+ 
+ namespace stella_vslam {
+ namespace data {
+@@ -62,6 +63,7 @@
+     // Count up the number of nodes, words which are shared with query_keyframe, for all the keyframes in DoW database
+ 
+     const auto num_common_words = compute_num_common_words(bow_vec, keyfrms_to_reject);
++    baseline::trace::get().rank(bow_vocab_, bow_vec);
+     if (num_common_words.empty()) {
+         return std::vector<std::shared_ptr<keyframe>>();
+     }
+@@ -113,6 +115,7 @@
+         const auto& keyfrms_in_node = keyfrms_in_node_.at(node_id_and_weight.first);
+         // For each keyframe, increase shared word number one by one
+         for (const auto& keyfrm_in_node : keyfrms_in_node) {
++            if (baseline::trace::get().enabled()) baseline::trace::get().candidate(keyfrm_in_node);
+             // If far enough from the query keyframe, store it as the initial loop candidates
+             if (!static_cast<bool>(keyfrms_to_reject.count(keyfrm_in_node))) {
+                 // Initialize if not in num_common_words
+@@ -140,7 +143,9 @@
+ 
+     for (const auto& keyfrm_num_common_words_pair : num_common_words) {
+         const auto& keyfrm = keyfrm_num_common_words_pair.first;
++        baseline::trace::get().stage(keyfrm, "common_words");
+         if (min_num_common_words_thr < keyfrm_num_common_words_pair.second) {
++            baseline::trace::get().stage(keyfrm, "bow_score");
+             // Calculate similarity score with query keyframe
+             // for the keyframes which have more shared words than minimum common words
+             const auto score = data::bow_vocabulary_util::score(bow_vocab_, bow_vec, keyfrm->bow_vec_);
+@@ -152,6 +157,10 @@
+             }
+             // Store score
+             scores[keyfrm] = score;
++            if (baseline::trace::get().enabled()) {
++                auto& r = baseline::trace::get().candidate(keyfrm);
++                r.score_pass = 1; r.stage = "continuity";
++            }
+         }
+     }
+ 
+diff --git a/src/stella_vslam/data/map_database.cc b/src/stella_vslam/data/map_database.cc
+--- a/src/stella_vslam/data/map_database.cc
++++ b/src/stella_vslam/data/map_database.cc
+@@ -12,6 +12,7 @@
+ #include "stella_vslam/util/sqlite3.h"
+ 
+ #include <spdlog/spdlog.h>
++#include "stella_vslam/baseline_trace.h"
+ #include <nlohmann/json.hpp>
+ #include <sqlite3.h>
+ 
+@@ -42,6 +43,7 @@
+ 
+ void map_database::add_keyframe(const std::shared_ptr<keyframe>& keyfrm) {
+     std::lock_guard<std::mutex> lock(mtx_map_access_);
++    if (!keyframes_.count(keyfrm->id_)) baseline::record_keyframe(keyfrm);
+     keyframes_[keyfrm->id_] = keyfrm;
+     last_inserted_keyfrm_ = keyfrm;
+ }
+diff --git a/src/stella_vslam/module/loop_detector.cc b/src/stella_vslam/module/loop_detector.cc
+--- a/src/stella_vslam/module/loop_detector.cc
++++ b/src/stella_vslam/module/loop_detector.cc
+@@ -12,6 +12,7 @@
+ #include "stella_vslam/util/fancy_index.h"
+ 
+ #include <spdlog/spdlog.h>
++#include "stella_vslam/baseline_trace.h"
+ 
+ namespace stella_vslam {
+ namespace module {
+@@ -175,6 +176,14 @@
+         }
+     }
+ 
++    // WIFI_GATE_INSERTION_POINT: after retrieval/continuity, before geometry. Observation only in V.
++    if (baseline::trace::get().enabled()) {
++        for (const auto& k : loop_candidates_to_validate_) {
++            auto& r = baseline::trace::get().candidate(k);
++            if (!r.rank) r.score = data::bow_vocabulary_util::score(bow_vocab_, cur_keyfrm_->bow_vec_, k->bow_vec_);
++            r.continuity = 1; r.stage = "geometry_not_evaluated";
++        }
++    }
+     // return any candidate is found or not
+     return !loop_candidates_to_validate_.empty();
+ }
+@@ -267,6 +276,7 @@
+     spdlog::debug("acquired {} matches after projection-match", num_final_matches);
+ 
+     if (num_final_matches_thr_ <= num_final_matches) {
++        baseline::trace::get().stage(selected_candidate_, "correction_not_completed");
+         return true;
+     }
+     else {
+@@ -368,6 +378,7 @@
+     match::projection projection_matcher(0.75, false);
+ 
+     for (const auto& candidate : loop_candidates) {
++        baseline::trace::get().stage(candidate, "candidate_erased");
+         if (candidate->will_be_erased()) {
+             continue;
+         }
+@@ -377,6 +388,7 @@
+         const auto num_matches = bow_matcher.match_keyframes(cur_keyfrm_, candidate, curr_match_lms_observed_in_cand);
+ 
+         // check the threshold
++        baseline::trace::get().stage(candidate, "bow_matches");
+         if (num_matches < num_matches_thr_) {
+             continue;
+         }
+@@ -389,6 +401,7 @@
+ 
+             spdlog::debug("num_matches_brute_force: {}", num_matches_brute_force);
+ 
++            baseline::trace::get().stage(candidate, "robust_matches");
+             if (num_matches_brute_force < num_matches_thr_brute_force_) {
+                 continue;
+             }
+@@ -425,6 +438,7 @@
+                                                                                    10, use_fixed_seed_));
+ 
+         pnp_solver->find_via_ransac(30, false);
++        baseline::trace::get().stage(candidate, "pnp_ransac");
+         if (!pnp_solver->solution_is_valid()) {
+             spdlog::debug("solution is not valid.");
+             continue;
+@@ -448,6 +462,7 @@
+ 
+         // Discard the candidate if the number of the inliers is less than the threshold
+         const int min_num_matches_after_pose_optimize = 10;
++        baseline::trace::get().stage(candidate, "pose_opt_1", num_valid_obs);
+         if (num_valid_obs < min_num_matches_after_pose_optimize) {
+             spdlog::debug("1. Number of inliers ({}) < threshold ({})", num_valid_obs, min_num_matches_after_pose_optimize);
+             continue;
+@@ -476,6 +491,7 @@
+                                                                      candidate, already_found_landmarks, 10, 100);
+         // Discard the candidate if the number of the inliers is less than the threshold
+         const unsigned int min_num_valid_obs1 = 25;
++        baseline::trace::get().stage(candidate, "projection_matches_1", -1);
+         if (already_found_landmarks.size() + num_found < min_num_valid_obs1) {
+             spdlog::debug("2. Number of matches ({}) < threshold ({})",
+                           already_found_landmarks.size() + num_found, min_num_valid_obs1);
+@@ -488,6 +504,7 @@
+                                                         cur_keyfrm_->frm_obs_, cur_keyfrm_->orb_params_, cur_keyfrm_->camera_,
+                                                         curr_match_lms_observed_in_cand, optimized_pose1, outlier_flags1);
+ 
++        baseline::trace::get().stage(candidate, "pose_opt_2", num_valid_obs1);
+         if (num_valid_obs1 < min_num_valid_obs1) {
+             spdlog::debug("2. Number of inliers ({}) < threshold ({})", num_valid_obs1, min_num_valid_obs1);
+             continue;
+@@ -508,6 +525,7 @@
+ 
+         const unsigned int min_num_valid_obs2 = 40;
+         // Discard if the number of the observations is less than the threshold
++        baseline::trace::get().stage(candidate, "projection_matches_2_abort_remaining", -1);
+         if (num_valid_obs1 + num_additional < min_num_valid_obs2) {
+             spdlog::debug("3. Number of matches ({}) < threshold ({})", num_valid_obs1 + num_additional, min_num_valid_obs2);
+             return false;
+@@ -521,6 +539,7 @@
+                                                         curr_match_lms_observed_in_cand, optimized_pose2, outlier_flags2);
+ 
+         // Discard if falling below the threshold
++        baseline::trace::get().stage(candidate, "pose_opt_3_abort_remaining", num_valid_obs2);
+         if (num_valid_obs2 < min_num_valid_obs2) {
+             spdlog::debug("3. Number of inliers ({}) < threshold ({})", num_valid_obs2, min_num_valid_obs2);
+             return false;
+@@ -563,6 +582,7 @@
+             }
+             scales.push_back(norm_pos_1_in_curr / norm_pos_1_in_cand);
+         }
++        baseline::trace::get().stage(candidate, "scale_references", -1);
+         if (scales.size() < 1) {
+             spdlog::debug("not enough scale references {}", scales.size());
+             continue;
+@@ -582,12 +602,17 @@
+                                                                          g2o_sim3_12, 10);
+ 
+         // check the threshold
++        baseline::trace::get().stage(candidate, "sim3_inliers", num_optimized_inliers);
+         if (num_optimized_inliers < num_optimized_inliers_thr_) {
+             continue;
+         }
+ 
+         spdlog::debug("found loop candidate via nonlinear Sim3 optimization: keyframe {} - keyframe {} (num_optimized_inliers: {})", candidate->id_, cur_keyfrm_->id_, num_optimized_inliers);
+ 
++        if (baseline::trace::get().enabled()) {
++            auto& r = baseline::trace::get().candidate(candidate);
++            r.geometry = 1; r.stage = "final_projection_matches";
++        }
+         selected_candidate = candidate;
+         // convert the estimated Sim3 from "candidate -> current" to "world -> current"
+         // this Sim3 indicates the correct camera pose oof the current keyframe after loop correction
+diff --git a/src/stella_vslam/global_optimization_module.cc b/src/stella_vslam/global_optimization_module.cc
+--- a/src/stella_vslam/global_optimization_module.cc
++++ b/src/stella_vslam/global_optimization_module.cc
+@@ -9,6 +9,7 @@
+ #include "stella_vslam/util/yaml.h"
+ 
+ #include <spdlog/spdlog.h>
++#include "stella_vslam/baseline_trace.h"
+ 
+ namespace stella_vslam {
+ 
+@@ -168,6 +169,8 @@
+             keyfrms_queue_.pop_front();
+         }
+ 
++        baseline::pending_guard baseline_pending_guard(baseline_pending_);
++        baseline::query_guard baseline_query_guard(cur_keyfrm_);
+         {
+             std::lock_guard<std::mutex> lock(data::map_database::mtx_database_);
+             // not to be removed during loop detection and correction
+@@ -199,9 +202,14 @@
+     spdlog::info("terminate global optimization module");
+ }
+ 
++void global_optimization_module::baseline_join_loop_ba() {
++    if (thread_for_loop_BA_) { thread_for_loop_BA_->join(); thread_for_loop_BA_.reset(); }
++}
++
+ void global_optimization_module::queue_keyframe(const std::shared_ptr<data::keyframe>& keyfrm) {
+     std::lock_guard<std::mutex> lock(mtx_keyfrm_queue_);
+     keyfrms_queue_.push_back(keyfrm);
++    ++baseline_pending_;
+ }
+ 
+ bool global_optimization_module::keyframe_is_queued() const {
+@@ -215,6 +223,7 @@
+     spdlog::info("detect loop: keyframe {} - keyframe {}", final_candidate_keyfrm->id_, cur_keyfrm_->id_);
+ 
+     if (cur_keyfrm_->graph_node_->get_spanning_root() != final_candidate_keyfrm->graph_node_->get_spanning_root()) {
++        baseline::trace::get().stage(final_candidate_keyfrm, "different_spanning_roots");
+         spdlog::warn("The feature to merge two spanning trees has not yet been implemented.");
+         return;
+     }
+@@ -286,6 +295,11 @@
+     // add a loop edge
+     final_candidate_keyfrm->graph_node_->add_loop_edge(cur_keyfrm_);
+     cur_keyfrm_->graph_node_->add_loop_edge(final_candidate_keyfrm);
++    // VERIFIED_LOOP_MAP_UPDATE_CALLBACK: graph correction and both loop edges are committed; global BA follows.
++    if (baseline::trace::get().enabled()) {
++        auto& r = baseline::trace::get().candidate(final_candidate_keyfrm);
++        r.accepted = 1; r.stage = "accepted";
++    }
+ 
+     // 5. launch loop BA
+ 
+@@ -533,6 +547,7 @@
+ void global_optimization_module::reset() {
+     std::lock_guard<std::mutex> lock(mtx_reset_);
+     spdlog::info("reset global optimization module");
++    baseline_pending_.fetch_sub(static_cast<unsigned>(keyfrms_queue_.size()));
+     keyfrms_queue_.clear();
+     loop_detector_->set_loop_correct_keyframe_id(0);
+     reset_is_requested_ = false;
+diff --git a/src/stella_vslam/mapping_module.cc b/src/stella_vslam/mapping_module.cc
+--- a/src/stella_vslam/mapping_module.cc
++++ b/src/stella_vslam/mapping_module.cc
+@@ -14,6 +14,7 @@
+ #include <thread>
+ 
+ #include <spdlog/spdlog.h>
++#include "stella_vslam/baseline_trace.h"
+ 
+ namespace stella_vslam {
+ 
+@@ -107,6 +108,7 @@
+             continue;
+         }
+ 
++        baseline::pending_guard baseline_pending_guard(baseline_pending_);
+         // create and extend the map with the new keyframe
+         mapping_with_new_keyframe();
+         // send the new keyframe to the global optimization module
+@@ -121,6 +123,7 @@
+ std::shared_future<void> mapping_module::async_add_keyframe(const std::shared_ptr<data::keyframe>& keyfrm) {
+     std::lock_guard<std::mutex> lock(mtx_keyfrm_queue_);
+     keyfrms_queue_.push_back(keyfrm);
++    ++baseline_pending_;
+     abort_local_BA_ = true;
+     promise_add_keyfrm_queue_.emplace_back();
+     return promise_add_keyfrm_queue_.back().get_future().share();
+@@ -553,6 +556,7 @@
+ void mapping_module::reset() {
+     std::lock_guard<std::mutex> lock(mtx_reset_);
+     spdlog::info("reset mapping module");
++    baseline_pending_.fetch_sub(static_cast<unsigned>(keyfrms_queue_.size()));
+     keyfrms_queue_.clear();
+     {
+         std::lock_guard<std::mutex> lock_keyfrm_queue(mtx_keyfrm_queue_);
+diff --git a/src/stella_vslam/mapping_module.h b/src/stella_vslam/mapping_module.h
+--- a/src/stella_vslam/mapping_module.h
++++ b/src/stella_vslam/mapping_module.h
+@@ -32,6 +32,7 @@
+ 
+ class mapping_module {
+ public:
++    std::atomic<unsigned> baseline_pending_{0};
+     //! Constructor
+     mapping_module(const YAML::Node& yaml_node, data::map_database* map_db, data::bow_database* bow_db, data::bow_vocabulary* bow_vocab);
+ 
+diff --git a/src/stella_vslam/global_optimization_module.h b/src/stella_vslam/global_optimization_module.h
+--- a/src/stella_vslam/global_optimization_module.h
++++ b/src/stella_vslam/global_optimization_module.h
+@@ -9,6 +9,7 @@
+ #include "stella_vslam/optimize/graph_optimizer.h"
+ 
+ #include <list>
++#include <atomic>
+ #include <mutex>
+ #include <thread>
+ #include <memory>
+@@ -32,6 +33,7 @@
+ 
+ class global_optimization_module {
+ public:
++    std::atomic<unsigned> baseline_pending_{0};
+     //! Constructor
+     global_optimization_module(data::map_database* map_db, data::bow_database* bow_db, data::bow_vocabulary* bow_vocab, const YAML::Node& yaml_node, const bool fix_scale);
+ 
+@@ -61,6 +63,7 @@
+ 
+     //! Run main loop of the global optimization module
+     void run();
++    void baseline_join_loop_ba();
+ 
+     //! Queue a keyframe to the BoW database
+     void queue_keyframe(const std::shared_ptr<data::keyframe>& keyfrm);
+diff --git a/src/stella_vslam/system.h b/src/stella_vslam/system.h
+--- a/src/stella_vslam/system.h
++++ b/src/stella_vslam/system.h
+@@ -69,6 +69,8 @@
+ 
+     //! Shutdown the SLAM system
+     void shutdown();
++    // Call only after the caller stops feeding frames. Timeout is an error.
++    void baseline_wait_until_idle(double timeout_s);
+ 
+     //-----------------------------------------
+     // data I/O
+diff --git a/src/stella_vslam/system.cc b/src/stella_vslam/system.cc
+--- a/src/stella_vslam/system.cc
++++ b/src/stella_vslam/system.cc
+@@ -219,6 +219,15 @@
+     }
+ }
+ 
++void system::baseline_wait_until_idle(double timeout_s) {
++    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(static_cast<long long>(timeout_s * 1000));
++    while (mapper_->baseline_pending_.load() || (global_optimizer_ && global_optimizer_->baseline_pending_.load())) {
++        if (std::chrono::steady_clock::now() > deadline) throw std::runtime_error("EOF drain timeout");
++        std::this_thread::sleep_for(std::chrono::milliseconds(5));
++    }
++    if (global_optimizer_) global_optimizer_->baseline_join_loop_ba();
++}
++
+ void system::shutdown() {
+     // terminate the other threads
+     if (global_optimizer_) {
+diff --git a/src/stella_vslam/tracking_module.cc b/src/stella_vslam/tracking_module.cc
+--- a/src/stella_vslam/tracking_module.cc
++++ b/src/stella_vslam/tracking_module.cc
+@@ -16,6 +16,8 @@
+ #include <unordered_map>
+ 
+ #include <spdlog/spdlog.h>
++#include <cstdlib>
++#include <fstream>
+ 
+ namespace stella_vslam {
+ 
+@@ -95,6 +97,10 @@
+ }
+ 
+ void tracking_module::reset() {
++    if (const char* dir = std::getenv("STELLA_BASELINE_LOG_DIR")) {
++        std::ofstream f(std::string(dir) + "/RESET_OCCURRED");
++        f.exceptions(std::ios::failbit | std::ios::badbit); f << "Upstream tracker reset requested\n";
++    }
+     spdlog::info("resetting system");
+ 
+     initializer_.reset();
+diff --git a/src/stella_vslam/io/trajectory_io.cc b/src/stella_vslam/io/trajectory_io.cc
+--- a/src/stella_vslam/io/trajectory_io.cc
++++ b/src/stella_vslam/io/trajectory_io.cc
+@@ -90,7 +90,7 @@
+             const Mat33_t& rot_wc = cam_pose_wc.block<3, 3>(0, 0);
+             const Vec3_t& trans_wc = cam_pose_wc.block<3, 1>(0, 3);
+             const Quat_t quat_wc = Quat_t(rot_wc);
+-            ofs << std::setprecision(15)
++            ofs << std::setprecision(17)
+                 << timestamps.at(frm_id) << " "
+                 << std::setprecision(9)
+                 << trans_wc(0) << " " << trans_wc(1) << " " << trans_wc(2) << " "
+@@ -156,7 +156,7 @@
+             const Mat33_t& rot_wc = cam_pose_wc.block<3, 3>(0, 0);
+             const Vec3_t& trans_wc = cam_pose_wc.block<3, 1>(0, 3);
+             const Quat_t quat_wc = Quat_t(rot_wc);
+-            ofs << std::setprecision(15)
++            ofs << std::setprecision(17)
+                 << timestamp << " "
+                 << std::setprecision(9)
+                 << trans_wc(0) << " " << trans_wc(1) << " " << trans_wc(2) << " "
+diff --git a/src/stella_vslam/baseline_trace.h b/src/stella_vslam/baseline_trace.h
+new file mode 100644
+--- /dev/null
++++ b/src/stella_vslam/baseline_trace.h
+@@ -0,0 +1,98 @@
++#pragma once
++// Observation only. No hook changes a score, ordering, threshold, or return value.
++#include "stella_vslam/data/keyframe.h"
++#include "stella_vslam/data/bow_vocabulary.h"
++#include <algorithm>
++#include <atomic>
++#include <cstdlib>
++#include <fstream>
++#include <iomanip>
++#include <map>
++#include <mutex>
++#include <stdexcept>
++
++namespace stella_vslam { namespace baseline {
++inline void record_keyframe(const std::shared_ptr<data::keyframe>& k) {
++    const char* dir = std::getenv("STELLA_BASELINE_LOG_DIR");
++    if (!dir) return;
++    static std::mutex mutex;
++    std::lock_guard<std::mutex> lock(mutex);
++    std::ofstream out;
++    out.exceptions(std::ios::failbit | std::ios::badbit);
++    out.open(std::string(dir) + "/keyframes_created.csv", std::ios::app);
++    const Mat44_t pose = k->get_pose_wc();
++    const Quat_t q(pose.block<3, 3>(0, 0));
++    out << std::setprecision(17) << k->id_ << ',' << k->timestamp_ << ','
++        << pose(0, 3) << ',' << pose(1, 3) << ',' << pose(2, 3) << ','
++        << q.x() << ',' << q.y() << ',' << q.z() << ',' << q.w() << '\n';
++    out.close();
++}
++struct pending_guard {
++    std::atomic<unsigned>& count;
++    explicit pending_guard(std::atomic<unsigned>& c) : count(c) {}
++    ~pending_guard() { --count; }
++};
++struct row {
++    std::shared_ptr<data::keyframe> candidate;
++    double score = 0;
++    unsigned rank = 0;
++    int score_pass = 0, continuity = 0, geometry = 0, accepted = 0, inliers = -1;
++    std::string stage = "graph_distance_or_connected";
++};
++struct trace {
++    std::shared_ptr<data::keyframe> query;
++    std::map<unsigned, row> rows;
++    static trace& get() { static thread_local trace instance; return instance; }
++    bool enabled() const { return query && std::getenv("STELLA_BASELINE_LOG_DIR"); }
++    row& candidate(const std::shared_ptr<data::keyframe>& k) {
++        auto& r = rows[k->id_]; r.candidate = k; return r;
++    }
++    void stage(const std::shared_ptr<data::keyframe>& k, const std::string& s, int n = -1) {
++        if (!enabled()) return;
++        auto& r = candidate(k); r.stage = s;
++        if (n >= 0) r.inliers = n;
++    }
++    void rank(data::bow_vocabulary* vocab, const data::bow_vector& vec) {
++        if (!enabled()) return;
++        std::vector<row*> sorted;
++        for (auto& p : rows) {
++            p.second.score = data::bow_vocabulary_util::score(vocab, vec, p.second.candidate->bow_vec_);
++            sorted.push_back(&p.second);
++        }
++        std::sort(sorted.begin(), sorted.end(), [](const row* a, const row* b) {
++            return a->score == b->score ? a->candidate->id_ < b->candidate->id_ : a->score > b->score;
++        });
++        for (unsigned i = 0; i < sorted.size(); ++i) sorted[i]->rank = i + 1;
++    }
++    void finish() {
++        if (!enabled()) { rows.clear(); query.reset(); return; }
++        static std::mutex mutex;
++        std::lock_guard<std::mutex> lock(mutex);
++        const std::string path = std::string(std::getenv("STELLA_BASELINE_LOG_DIR")) + "/loop_candidates.csv";
++        std::ofstream out;
++        out.exceptions(std::ios::failbit | std::ios::badbit);
++        out.open(path, std::ios::app);
++        for (const auto& p : rows) {
++            const auto& r = p.second;
++            out << std::setprecision(17) << query->id_ << ',' << query->timestamp_ << ','
++                << r.candidate->id_ << ',' << r.candidate->timestamp_ << ',' << r.score << ',' << r.rank << ','
++                << r.score_pass << ',' << r.continuity << ',' << r.geometry << ',';
++            if (r.inliers >= 0) out << r.inliers;
++            std::string stage = r.stage;
++            if (stage == "geometry_not_evaluated") {
++                bool selected = false;
++                for (const auto& other : rows) selected = selected || other.second.geometry;
++                stage = selected ? "not_evaluated_after_selection" : "not_evaluated_after_upstream_abort";
++            }
++            out << ',' << r.accepted << ',' << stage << '\n';
++        }
++        out.close(); rows.clear(); query.reset();
++    }
++};
++struct query_guard {
++    explicit query_guard(const std::shared_ptr<data::keyframe>& q) {
++        auto& t = trace::get(); t.query = q; t.rows.clear();
++    }
++    ~query_guard() { trace::get().finish(); }
++};
++}} // namespace stella_vslam::baseline

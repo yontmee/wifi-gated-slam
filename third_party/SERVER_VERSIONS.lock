@@ -1,0 +1,12 @@
+stella_vslam e445b5452535e781fdf6777ec33a06f5f8f5e416
+FBoW c6e3c29e3332a0b0834021797e2aa4e8eb66a3c1
+g2o e8df2004e07ea8f5b8e6a8b9f2dc067b45b45036
+vocabulary_commit 708407ae4cd59219b996eda7ed1f4562c7ae106a
+9e7353d6cfc60bc224c97c4637552597ad52d3e4813f59d8e9978156d863bb98  /root/autodl-tmp/visual_baseline/patches/0001-observation-only-loop-trace.patch
+310cdf3581b5dd5becfabd75823606e315b1f049f70e51fa23be05021dc4b107  /root/autodl-tmp/visual_baseline/output/toolchain/vocab/orb_vocab.fbow
+libeigen3-dev	3.4.0-2ubuntu2
+libopencv-dev	4.5.4+dfsg-9ubuntu4
+libspdlog-dev:amd64	1:1.9.2+ds-0.2
+libsuitesparse-dev:amd64	1:5.10.1+dfsg-4build1
+libyaml-cpp-dev	0.7.0+dfsg-8build1
+c++ (Ubuntu 11.4.0-1ubuntu1~22.04) 11.4.0

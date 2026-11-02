@@ -1,0 +1,34 @@
+[
+ {
+  "label": "5F_day",
+  "session": "rgbd_20261030_161540_046_0aaa0588"
+ },
+ {
+  "label": "5F_light",
+  "session": "rgbd_20261030_200516_291_a6335d80"
+ },
+ {
+  "label": "5F_dark",
+  "session": "rgbd_20261030_201239_399_7384e31c"
+ },
+ {
+  "label": "6F_light",
+  "session": "rgbd_20261031_173215_821_e98a3019"
+ },
+ {
+  "label": "6F_dark",
+  "session": "rgbd_20261031_174430_404_9a4207ee"
+ },
+ {
+  "label": "4F_A",
+  "session": "rgbd_20261101_203019_228_2fda48d5"
+ },
+ {
+  "label": "4F_B",
+  "session": "rgbd_20261101_203909_050_e1ddfd31"
+ },
+ {
+  "label": "4F_dark",
+  "session": "rgbd_20261101_205142_787_5b0ad886"
+ }
+]

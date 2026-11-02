@@ -1,0 +1,2 @@
+query_kf_id,query_timestamp_s,cand_kf_id,cand_timestamp_s,bow_score,bow_rank,passed_score_filter,passed_continuity,geo_verified,n_inliers,accepted_loop,stage_rejected
+124,1793439401.5064478,2,1793439297.9383564,0.014566153287887573,3,1,1,1,136,1,accepted

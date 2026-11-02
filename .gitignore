@@ -1,0 +1,9 @@
+vendor/
+output/
+__pycache__/
+*.pyc
+data/sessions/*/wifi.json
+mine/
+features_*.csv
+!data/exp1/features_*.csv
+exp1_sweep.md

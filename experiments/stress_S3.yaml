@@ -1,0 +1,6 @@
+LoopDetector:
+  min_continuity: 1
+  num_matches_thr: 6
+  num_final_matches_threshold: 12
+  num_optimized_inliers_thr: 6
+  num_common_words_thr_ratio: 0.6

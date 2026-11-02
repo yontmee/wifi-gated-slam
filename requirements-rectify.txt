@@ -1,0 +1,2 @@
+# Optional, only for nonzero inverse_brown_conrady. Install in an isolated venv.
+pyrealsense2==2.59.1.11053

@@ -1,0 +1,7 @@
+{"top_k": 5, "sessions": [
+ {"label": "5F_day", "floor": 5, "name": "rgbd_20261030_161540_046_0aaa0588", "wifi_data": "/root/autodl-tmp/visual_baseline/output/integrated_wifi_1030/wifi_data.json", "scene": "/root/autodl-tmp/visual_baseline/output/1030/scene_annotated.json"},
+ {"label": "5F_light", "floor": 5, "name": "rgbd_20261030_200516_291_a6335d80", "wifi_data": "/root/autodl-tmp/visual_baseline/output/integrated_wifi_1030light/wifi_data.json", "scene": "/root/autodl-tmp/visual_baseline/output/1030light/scene_annotated.json"},
+ {"label": "5F_dark", "floor": 5, "name": "rgbd_20261030_201239_399_7384e31c", "wifi_data": "/root/autodl-tmp/visual_baseline/output/integrated_wifi_1030dark/wifi_data.json", "scene": "/root/autodl-tmp/visual_baseline/output/1030dark/scene_annotated.json"},
+ {"label": "6F_light", "floor": 6, "name": "rgbd_20261031_173215_821_e98a3019", "wifi_data": "/root/autodl-tmp/visual_baseline/output/integrated_wifi_1031_6f_light/wifi_data.json", "scene": "/root/autodl-tmp/visual_baseline/output/1031_6f_light/scene_annotated.json"},
+ {"label": "6F_dark", "floor": 6, "name": "rgbd_20261031_174430_404_9a4207ee", "wifi_data": "/root/autodl-tmp/visual_baseline/output/integrated_wifi_1031_6f_dark/wifi_data.json", "scene": "/root/autodl-tmp/visual_baseline/output/1031_6f_dark/scene_annotated.json"}
+]}
