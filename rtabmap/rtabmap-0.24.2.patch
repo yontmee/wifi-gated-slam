@@ -1,0 +1,42 @@
+--- a/corelib/src/Rtabmap.cpp
++++ b/corelib/src/Rtabmap.cpp
+@@ -90,6 +90,10 @@
+ 
+ namespace rtabmap
+ {
++#ifdef RTABMAP_WIFI_GATE
++// WiFi gate: called for every highest hypothesis; false vetoes it before visual registration.
++RTABMAP_CORE_EXPORT bool (*g_loopGate)(int, double, int, double, float, bool) = 0;
++#endif
+ 
+ Rtabmap::Rtabmap() :
+ 	_publishStats(Parameters::defaultRtabmapPublishStats()),
+@@ -2191,6 +2195,15 @@
+ 					loopThr = _aggressiveLoopThr;
+ 				}
+ 
++#ifdef RTABMAP_WIFI_GATE
++				bool wifiGateAdmit = true;
++				if(g_loopGate)
++				{
++					Transform gOdom, gGt; int gMap, gWeight; std::string gLabel; double gStamp = 0; std::vector<float> gVel; GPS gGps; EnvSensors gEnv;
++					_memory->getNodeInfo(_highestHypothesis.first, gOdom, gMap, gWeight, gLabel, gStamp, gGt, gVel, gGps, gEnv, true);
++					wifiGateAdmit = g_loopGate(signature->id(), signature->getStamp(), _highestHypothesis.first, gStamp, _highestHypothesis.second, _highestHypothesis.second >= loopThr);
++				}
++#endif
+ 				// Loop closure Threshold
+ 				if(_highestHypothesis.second >= loopThr)
+ 				{
+@@ -2200,6 +2213,12 @@
+ 						// Ignore loop closure if there is only one loop closure hypothesis
+ 						UDEBUG("rejected hypothesis: single hypothesis");
+ 					}
++#ifdef RTABMAP_WIFI_GATE
++					else if(!wifiGateAdmit)
++					{
++						UDEBUG("rejected hypothesis: WiFi gate");
++					}
++#endif
+ 					else if(_verifyLoopClosureHypothesis && !_epipolarGeometry->check(signature, _memory->getSignature(_highestHypothesis.first)))
+ 					{
+ 						UWARN("rejected hypothesis: by epipolar geometry");

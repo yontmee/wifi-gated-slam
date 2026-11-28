@@ -1,13 +1,15 @@
 # WiFi-gated loop closure and relocalization for RGB-D visual SLAM
 
 Code and data for the paper *WiFi-Gated Loop Closure and Relocalization for RGB-D Visual SLAM in Buildings with
-Look-Alike Floors* (manuscript, IROS 2027).
+Look-Alike Floors*.
 
 In buildings whose floors share one layout, a visual SLAM system can accept a geometrically verified loop or a
 relocalization that joins two different floors, or two look-alike places on one floor. The gate compares the WiFi
-RSS scans of the two keyframes and vetoes the candidate when the radio says they are different places. It sits at
-two points of [stella_vslam](https://github.com/stella-cv/stella_vslam), before geometric verification of loop
-candidates and before pose estimation of relocalization candidates, and changes nothing else.
+RSS scans of the two keyframes and can veto the candidate. The gate runs before loop verification and
+relocalization pose estimation in [stella_vslam](https://github.com/stella-cv/stella_vslam). The FYP-I thesis
+*When Floors Look Alike: A WiFi Gate Against False Loops and Wrong-Floor Merges in Visual SLAM* also
+evaluates the gate before global-loop registration in RTAB-Map. The [RTAB-Map guide](rtabmap/README.md)
+covers the integration and the corresponding thesis results.
 
 **Gate rule (G2)**, applied to two scans with RSS in dBm:
 
@@ -32,6 +34,8 @@ candidates and before pose estimation of relocalization candidates, and changes 
 | `capture/` | recording tools: D455 color + aligned depth, WiFi scans on the same clock, route markers (Windows) |
 | `data/` | per-session WiFi, trajectories and pseudo ground truth; Exp. 1 pairs; result tables (below) |
 | `third_party/SERVER_VERSIONS.lock` | exact versions of stella_vslam, FBoW, g2o, the vocabulary and system packages we built with |
+| `rtabmap/` | RTAB-Map 0.24.2 patch, build, replay, and analysis |
+| `data/rtabmap/` | RTAB-Map per-run results for thesis Table 5.2 and pair totals from Appendix C |
 
 stella_vslam is pinned to commit `e445b5452535e781fdf6777ec33a06f5f8f5e416`.
 
@@ -78,9 +82,10 @@ CosPlace / EigenPlaces descriptor similarities of the same pairs in `data/exp1/s
 
 ## Data
 
-Eight sessions on three floors of one building, recorded with a RealSense D455 at chest height and a laptop
-scanning WiFi (about one scan per 1.3 s). Labels as in the paper: `5F_day`, `5F_light` (5F-on), `5F_dark` (5F-off),
-`6F_light`, `6F_dark`, `4F_A`, `4F_B`, `4F_dark`.
+The per-session data include eight recordings made on three floors of one building with a chest-height
+RealSense D455 and a laptop scanning WiFi. The labels are `5F_day`, `5F_light` (5F-on), `5F_dark` (5F-off),
+`6F_light`, `6F_dark`, `4F_A`, `4F_B`, and `4F_dark`. The RTAB-Map result tables cover the thesis's
+eleven-session experiment, which also uses 5F-on2, 6F-on2, and 4F-C.
 
 `data/sessions/<label>/`
 
@@ -95,8 +100,8 @@ scanning WiFi (about one scan per 1.3 s). Labels as in the paper: `5F_day`, `5F_
 `data/reloc_wifi/` holds the two-session WiFi files of the relocalization runs, `data/tables/` the per-run result
 tables behind the figures (ATE per repeat, gate decisions against distance to the pseudo ground truth).
 
-The per-run outputs of all loop repeats and relocalization runs (trajectories, accepted loops, every gate decision;
-about 390 MB) are attached to the GitHub release as `wifi-gated-slam-runs-v1.tar`.
+The stella_vslam release asset `wifi-gated-slam-runs-v1.tar` contains per-run trajectories, accepted loops
+and gate decisions (about 390 MB). The RTAB-Map CSVs provide aggregate metrics for each run.
 
 **Anonymisation.** BSSIDs are replaced by keyed pseudo-MACs: the first five bytes are an HMAC-SHA256 of the real
 first five bytes under a key that is not published (with the locally-administered bit set, so they are never real

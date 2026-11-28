@@ -1,0 +1,11 @@
+map_session,second_session,v_off_failed_runs,g2_failed_runs,cascade_failed_runs,first_seen_in_extension
+4F-A,6F-on2,6,1,0,0
+4F-B,6F-on2,9,0,0,0
+4F-C,5F-on,8,4,0,0
+4F-C,5F-on2,9,9,0,0
+6F-on,4F-A,9,0,0,0
+6F-on,4F-B,8,0,0,0
+6F-on2,4F-B,13,0,0,0
+5F-on,4F-C,2,0,0,1
+6F-on2,4F-A,0,1,0,1
+6F-on2,5F-on,1,0,0,1

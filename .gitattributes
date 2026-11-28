@@ -3,3 +3,6 @@
 *.patch -text
 # data files are kept byte-for-byte (the README checks them with cmp)
 data/** -text
+# Preserve the experiment exports and the upstream patch context.
+data/rtabmap/*-runs.csv whitespace=cr-at-eol
+rtabmap/rtabmap-0.24.2.patch whitespace=cr-at-eol,-blank-at-eol,-space-before-tab
